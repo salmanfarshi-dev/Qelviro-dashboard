@@ -1,12 +1,16 @@
-import React, { useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import axios from "axios";
-import { Table, Button, Spin } from "antd";
+import { Table, Button, Spin, Popconfirm, Modal, Form, Input } from "antd";
 import toast, { Toaster } from "react-hot-toast";
 import { FiTag, FiFolder, FiUser, FiEdit2, FiTrash2 } from "react-icons/fi";
 
 function ViewCategory() {
   const [data, setData] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [deletingCategoryId, setDeletingCategoryId] = useState(null);
+  const [editingCategory, setEditingCategory] = useState(null);
+  const [updatingCategory, setUpdatingCategory] = useState(false);
+  const [form] = Form.useForm();
 
   useEffect(() => {
     async function allcategory() {
@@ -32,6 +36,73 @@ function ViewCategory() {
 
     allcategory();
   }, []);
+
+  const handleEdit = (category) => {
+    setEditingCategory(category);
+    form.setFieldsValue({ categoryname: category.name });
+  };
+
+  const closeEditModal = () => {
+    setEditingCategory(null);
+    form.resetFields();
+  };
+
+  const handleUpdateCategory = async (values) => {
+    if (!editingCategory) return;
+
+    const categoryname = values.categoryname.trim();
+    setUpdatingCategory(true);
+
+    try {
+      const response = await axios.put(
+        `http://localhost:3000/api/v1/product/editcategory/${editingCategory.key}`,
+        { categoryname },
+      );
+
+      setData((categories) =>
+        categories.map((category) =>
+          category.key === editingCategory.key
+            ? { ...category, name: response.data.data.categoryname }
+            : category,
+        ),
+      );
+      toast.success(response.data.message || "Category updated successfully");
+      closeEditModal();
+    } catch (error) {
+      toast.error(
+        error.response?.data?.message ||
+          error.response?.data?.error ||
+          "Failed to update category",
+      );
+    } finally {
+      setUpdatingCategory(false);
+    }
+  };
+
+  const handleDelete = async (categoryId) => {
+    setDeletingCategoryId(categoryId);
+
+    try {
+      const response = await axios.delete(
+        `http://localhost:3000/api/v1/product/deletecategory/${categoryId}`,
+      );
+
+      setData((categories) =>
+        categories
+          .filter((category) => category.key !== categoryId)
+          .map((category, index) => ({ ...category, serial: index + 1 })),
+      );
+      toast.success(response.data.message || "Category deleted successfully");
+    } catch (error) {
+      toast.error(
+        error.response?.data?.message ||
+          error.response?.data?.error ||
+          "Failed to delete category",
+      );
+    } finally {
+      setDeletingCategoryId(null);
+    }
+  };
 
   const columns = [
     {
@@ -78,25 +149,36 @@ function ViewCategory() {
       title: "Action",
       key: "action",
       width: 180,
-      render: () => (
+      render: (_, record) => (
         <div className="flex items-center gap-2">
           <Button
             type="primary"
             icon={<FiEdit2 size={14} />}
             className="rounded-lg! bg-blue-600! shadow-none!"
             size="middle"
+            onClick={() => handleEdit(record)}
           >
             Edit
           </Button>
 
-          <Button
-            danger
-            icon={<FiTrash2 size={14} />}
-            className="rounded-lg!"
-            size="middle"
+          <Popconfirm
+            title="Delete this category?"
+            description="This action cannot be undone."
+            okText="Delete"
+            cancelText="Cancel"
+            okButtonProps={{ danger: true }}
+            onConfirm={() => handleDelete(record.key)}
           >
-            Delete
-          </Button>
+            <Button
+              danger
+              icon={<FiTrash2 size={14} />}
+              className="rounded-lg!"
+              size="middle"
+              loading={deletingCategoryId === record.key}
+            >
+              Delete
+            </Button>
+          </Popconfirm>
         </div>
       ),
     },
@@ -105,6 +187,39 @@ function ViewCategory() {
   return (
     <div className="min-h-[80vh] bg-slate-50 px-4 py-8 sm:px-6 lg:px-8">
       <Toaster position="top-right" />
+
+      <Modal
+        title="Edit Category"
+        open={Boolean(editingCategory)}
+        onCancel={closeEditModal}
+        footer={null}
+        destroyOnHidden
+      >
+        <Form
+          form={form}
+          layout="vertical"
+          onFinish={handleUpdateCategory}
+          autoComplete="off"
+        >
+          <Form.Item
+            label="Category Name"
+            name="categoryname"
+            rules={[
+              { required: true, whitespace: true, message: "Please enter category name!" },
+              { min: 2, message: "Category name must be at least 2 characters!" },
+            ]}
+          >
+            <Input maxLength={50} placeholder="Enter category name" />
+          </Form.Item>
+
+          <div className="flex justify-end gap-3">
+            <Button onClick={closeEditModal}>Cancel</Button>
+            <Button type="primary" htmlType="submit" loading={updatingCategory}>
+              Save Changes
+            </Button>
+          </div>
+        </Form>
+      </Modal>
 
       <div className="mx-auto max-w-7xl">
         {/* Header */}
